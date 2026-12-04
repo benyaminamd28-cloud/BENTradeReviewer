@@ -7365,7 +7365,8 @@ namespace NinjaTrader.Custom.AddOns
 
         private void ScheduleFinalize(
             TradeSession session,
-            string reason)
+            string reason,
+            int retryAttempt = 0)
         {
             int delay =
                 Math.Max(
@@ -7379,6 +7380,7 @@ namespace NinjaTrader.Custom.AddOns
                 new Timer(
                     state =>
                     {
+                        bool finalized = false;
                         try
                         {
                             try
@@ -7407,6 +7409,7 @@ namespace NinjaTrader.Custom.AddOns
                                 .RemoveClosingSession(
                                     session.TradeId);
 
+                            finalized = true;
                             Timer removed;
 
                             if (_timers.TryRemove(
@@ -7428,15 +7431,52 @@ namespace NinjaTrader.Custom.AddOns
                                 "[BEN Trade Recorder] Finalization Error: " +
                                 ex.Message,
                                 PrintTo.OutputTab1);
+
+                            if (retryAttempt < 3 && !_disposed)
+                            {
+                                Timer failedTimer;
+                                if (_timers.TryRemove(session.TradeId, out failedTimer))
+                                {
+                                    try { failedTimer.Dispose(); } catch { }
+                                }
+
+                                int delayMs = 1000 * (1 << retryAttempt);
+                                ThreadPool.QueueUserWorkItem(_ =>
+                                {
+                                    try
+                                    {
+                                        Thread.Sleep(delayMs);
+                                        if (!_disposed)
+                                            ScheduleFinalize(session, reason, retryAttempt + 1);
+                                    }
+                                    catch (Exception retryEx)
+                                    {
+                                        NinjaTrader.Code.Output.Process(
+                                            "[BEN Trade Recorder] Finalization retry scheduling error: " + retryEx.Message,
+                                            PrintTo.OutputTab1);
+                                    }
+                                });
+                            }
+                            else
+                            {
+                                NinjaTrader.Code.Output.Process(
+                                    "[BEN Trade Recorder] FINALIZATION FAILED after retries; trade data and pre-roll protection retained. TradeId=" + session.TradeId,
+                                    PrintTo.OutputTab1);
+                            }
                         }
                         finally
                         {
-                            try
+                            // Keep protected pre-roll segments until the journal
+                            // is actually committed. Failed writes remain recoverable.
+                            if (finalized)
                             {
-                                _preRollRecorder.ReleaseProtection(session.TradeId);
-                            }
-                            catch
-                            {
+                                try
+                                {
+                                    _preRollRecorder.ReleaseProtection(session.TradeId);
+                                }
+                                catch
+                                {
+                                }
                             }
                         }
                     },
