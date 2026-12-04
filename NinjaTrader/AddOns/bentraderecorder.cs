@@ -5875,6 +5875,28 @@ namespace NinjaTrader.Custom.AddOns
         // TRADE INFO
         // =========================================================
 
+        private static void WriteAtomicTextFile(string path, string content)
+        {
+            string directory = Path.GetDirectoryName(path);
+            if (string.IsNullOrWhiteSpace(directory))
+                throw new IOException("Output directory is invalid: " + path);
+
+            Directory.CreateDirectory(directory);
+            string tempPath = path + ".tmp." + Guid.NewGuid().ToString("N");
+            try
+            {
+                File.WriteAllText(tempPath, content, new UTF8Encoding(false));
+                if (File.Exists(path))
+                    File.Replace(tempPath, path, null);
+                else
+                    File.Move(tempPath, path);
+            }
+            finally
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+            }
+        }
+
         private void GenerateTradeInfoFile(
             string exitReason,
             IntegrityAuditResult audit)
@@ -6217,15 +6239,14 @@ namespace NinjaTrader.Custom.AddOns
                 sb.AppendLine(
                     "=================================================");
 
-                File.WriteAllText(
-                    path,
-                    sb.ToString());
+                WriteAtomicTextFile(path, sb.ToString());
             }
             catch (Exception ex)
             {
                 WriteLog(
                     "[TradeInfo Generation Error] " +
                     ex.Message);
+                throw;
             }
         }
 
@@ -6318,6 +6339,7 @@ namespace NinjaTrader.Custom.AddOns
                 WriteLog(
                     "[TradeExecutions.csv Error] " +
                     ex.Message);
+                throw;
             }
         }
 
@@ -6367,6 +6389,7 @@ namespace NinjaTrader.Custom.AddOns
                 WriteLog(
                     "[TradeOrders.csv Error] " +
                     ex.Message);
+                throw;
             }
         }
 
@@ -6380,7 +6403,8 @@ namespace NinjaTrader.Custom.AddOns
                         "TradeMarket.csv");
 
                 string spoolPath = Path.Combine(FolderPath, "TradeMarket.spool.csv");
-                using (var writer = new StreamWriter(path, false, new UTF8Encoding(false)))
+                string tempPath = path + ".tmp." + Guid.NewGuid().ToString("N");
+                using (var writer = new StreamWriter(tempPath, false, new UTF8Encoding(false)))
                 {
                     writer.WriteLine("Timestamp,Last,Bid,Ask,Volume");
 
@@ -6402,6 +6426,12 @@ namespace NinjaTrader.Custom.AddOns
                     }
                 }
 
+                if (File.Exists(path))
+                    File.Replace(tempPath, path, null);
+                else
+                    File.Move(tempPath, path);
+
+                // Delete the spool only after the replacement file is committed.
                 if (File.Exists(spoolPath))
                     File.Delete(spoolPath);
             }
@@ -6410,6 +6440,17 @@ namespace NinjaTrader.Custom.AddOns
                 WriteLog(
                     "[TradeMarket.csv Error] " +
                     ex.Message);
+                throw;
+            }
+            finally
+            {
+                try
+                {
+                    string tempPath = Directory.GetFiles(FolderPath, "TradeMarket.csv.tmp.*").FirstOrDefault();
+                    if (!string.IsNullOrWhiteSpace(tempPath) && File.Exists(tempPath))
+                        File.Delete(tempPath);
+                }
+                catch { }
             }
         }
 
