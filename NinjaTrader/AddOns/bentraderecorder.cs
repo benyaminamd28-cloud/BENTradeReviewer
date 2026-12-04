@@ -6330,9 +6330,7 @@ namespace NinjaTrader.Custom.AddOns
                         $"{fill.Rate.ToString("F4", CultureInfo.InvariantCulture)}");
                 }
 
-                File.WriteAllText(
-                    path,
-                    sb.ToString());
+                WriteAtomicTextFile(path, sb.ToString());
             }
             catch (Exception ex)
             {
@@ -6380,9 +6378,7 @@ namespace NinjaTrader.Custom.AddOns
                         $"{EscapeCsv(order.Comment)}");
                 }
 
-                File.WriteAllText(
-                    path,
-                    sb.ToString());
+                WriteAtomicTextFile(path, sb.ToString());
             }
             catch (Exception ex)
             {
@@ -6395,6 +6391,7 @@ namespace NinjaTrader.Custom.AddOns
 
         private void GenerateTradeMarketCsv()
         {
+            string tempPath = null;
             try
             {
                 string path =
@@ -6403,7 +6400,7 @@ namespace NinjaTrader.Custom.AddOns
                         "TradeMarket.csv");
 
                 string spoolPath = Path.Combine(FolderPath, "TradeMarket.spool.csv");
-                string tempPath = path + ".tmp." + Guid.NewGuid().ToString("N");
+                tempPath = path + ".tmp." + Guid.NewGuid().ToString("N");
                 using (var writer = new StreamWriter(tempPath, false, new UTF8Encoding(false)))
                 {
                     writer.WriteLine("Timestamp,Last,Bid,Ask,Volume");
@@ -6446,7 +6443,6 @@ namespace NinjaTrader.Custom.AddOns
             {
                 try
                 {
-                    string tempPath = Directory.GetFiles(FolderPath, "TradeMarket.csv.tmp.*").FirstOrDefault();
                     if (!string.IsNullOrWhiteSpace(tempPath) && File.Exists(tempPath))
                         File.Delete(tempPath);
                 }
