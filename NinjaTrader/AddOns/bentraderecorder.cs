@@ -5524,8 +5524,9 @@ namespace NinjaTrader.Custom.AddOns
 
                 VideoRecorder.Stop();
 
-                State =
-                    SessionState.Completed;
+                // Keep the session retryable until every journal artifact has
+                // been generated successfully. Marking Completed before disk I/O
+                // made a transient write failure permanently suppress retries.
 
                 // If no order quantity was available,
                 // use the actual initial entry quantity
@@ -5585,6 +5586,10 @@ namespace NinjaTrader.Custom.AddOns
                 GenerateTradeExecutionsCsv();
                 GenerateTradeOrdersCsv();
                 GenerateTradeMarketCsv();
+
+                // Commit the lifecycle transition only after all output writers
+                // return. If any writer throws, the caller can retry finalization.
+                State = SessionState.Completed;
             }
         }
 
