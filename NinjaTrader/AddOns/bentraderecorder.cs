@@ -7425,11 +7425,39 @@ namespace NinjaTrader.Custom.AddOns
                                 if (session.CaptureEntryTime != DateTime.MinValue &&
                                     session.CaptureExitTime != DateTime.MinValue)
                                 {
-                                    _preRollRecorder.BuildTradeClip(
-                                        session.CaptureEntryTime,
-                                        session.CaptureExitTime,
-                                        session.VideoFilePath,
-                                        session.WriteLog);
+                                    bool videoBuilt = false;
+                                    for (int videoAttempt = 0; videoAttempt < 3; videoAttempt++)
+                                    {
+                                        videoBuilt = _preRollRecorder.BuildTradeClip(
+                                            session.CaptureEntryTime,
+                                            session.CaptureExitTime,
+                                            session.VideoFilePath,
+                                            session.WriteLog);
+
+                                        try
+                                        {
+                                            videoBuilt = videoBuilt &&
+                                                File.Exists(session.VideoFilePath) &&
+                                                new FileInfo(session.VideoFilePath).Length > 1024;
+                                        }
+                                        catch
+                                        {
+                                            videoBuilt = false;
+                                        }
+
+                                        if (videoBuilt)
+                                            break;
+
+                                        if (videoAttempt < 2)
+                                            Thread.Sleep(1000 * (videoAttempt + 1));
+                                    }
+
+                                    if (!videoBuilt)
+                                        session.WriteLog("[VIDEO] ERROR: final MP4 was not verified after 3 attempts; journal will still be saved.");
+                                }
+                                else
+                                {
+                                    session.WriteLog("[VIDEO] ERROR: entry/exit capture timestamps are missing; clip cannot be generated.");
                                 }
                             }
                             catch (Exception videoEx)
